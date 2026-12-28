@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-d97757.svg)](https://claude.com/claude-code)
 
-Ask Claude to review a PR. You get a short list of high-confidence comments, each pinned to the exact line it belongs on, written the way a teammate would type them. One "yes" posts them all to GitHub as a single review. In a cloud run, it posts them straight away.
+Ask Claude to review a PR. It works out what kind of change it is, checks what matters for that kind, and gives you a short list of high-confidence comments. Each one is pinned to the exact line it belongs on and written the way a teammate would type it. One "yes" posts them all to GitHub as a single review. In a cloud run, it posts them straight away.
 
 ## Quick start
 
@@ -30,6 +30,7 @@ Most AI review output has the same problems: comments on the wrong line, confide
 | --- | --- |
 | Comments land on the wrong line | Line numbers come straight from the diff, never from counting. A script rejects any anchor that isn't a line the PR added. |
 | Confident but wrong findings | Every `blocker` and `major` goes to a second agent whose only job is to disprove it. Refuted findings are dropped. |
+| The same checklist for every PR | It names the type first (bug fix, upgrade, docs, CI and more) and adds the checks that type needs. |
 | Walls of generated prose | A built-in style guide and a mandatory "shrink pass" cut each comment to what a teammate would type in 30 seconds. |
 | Pretends it read everything | A coverage line lists what was read in full, skimmed, and not opened, with the reason. |
 | Reviews code the PR didn't touch | Comments must anchor to the change. Pre-existing issues are noted as "checked and fine", not raised. |
@@ -141,7 +142,9 @@ Without `gh`, you can still review a named branch or commit range. Without the A
    Or call it directly: `/pr-reviewer:pr-reviewer` with the plugin, `/pr-reviewer` if you copied it in.
 3. Read the summary in chat. The full comments are in `pr-reviews/<branch>.md`.
 4. Answer **"Post 3 comments to #482?"** Yes posts one GitHub review. No keeps the file, so you can edit it or paste comments by hand.
-5. After the author pushes fixes, ask again. The new review says which earlier comments are resolved.
+5. After the author pushes fixes, ask again. The new review says which earlier comments are resolved, and reads the commits added since.
+
+To review several PRs at once, ask for one `pr-reviewer` agent per PR. The plugin includes that agent; it runs the same skill in its own context, with only the tools a review needs.
 
 ### What it reviews
 
@@ -205,6 +208,10 @@ A cloud run has no one to answer questions. If the review needs to ask something
 
 **What this PR does:** Adds a CSV export endpoint for invoices and an Export button on the invoices page.
 
+**Reviewed:** 4f1c2ab...9be07d3
+
+**Type:** feature.
+
 **Recommendation: request changes.** The export isn't scoped to the current account, so any signed-in user can download another account's invoices.
 
 **Coverage:** read in full: app/controllers/invoices_controller.rb, app/services/invoice_csv.rb, spec/requests/invoices_spec.rb; skimmed: app/views/invoices/index.html.erb; not opened: none.
@@ -247,8 +254,8 @@ A cloud run has no one to answer questions. If the review needs to ask something
 ```mermaid
 flowchart TD
     A["Resolve what to review"] --> B["Work out the purpose: PR description, ticket, commits, code"]
-    B --> C["Scope and size check"]
-    C --> D["Read every changed file; run the PR's own tests"]
+    B --> T["Class the change; its type adds checks; scope and size check"]
+    T --> D["Read every changed file; run the PR's own tests"]
     D --> E["Audit removed guards and existing callers"]
     E --> F["Find candidates; security pass if relevant"]
     F --> G{"Any blocker or major?"}
@@ -259,6 +266,10 @@ flowchart TD
     J --> K["Validate every anchor against the diff"]
     K --> L["Post: ask first in local mode, straight away in post mode"]
 ```
+
+**Type picks the checks.** A bug fix is checked for its cause and for a test that fails without it. An upgrade is checked against the release notes and the lock file. Documentation is checked against the code it describes. The types are feature, bug fix, upgrade, refactor or revert, docs, CI or config, text a model reads, and tests only.
+
+**A re-review reads only what is new.** It checks that each earlier comment was dealt with, then reviews the commits added since. It does a full review instead when the branch was rewritten, when the new commits are larger than what was reviewed before, or when it cannot tell what the earlier review read.
 
 A few rules shape every review:
 
@@ -281,6 +292,8 @@ A few rules shape every review:
 | `minor` | Real issue with limited impact, or an edge case |
 | `question` | Missing context that could hide a real issue, or an unconfirmed product decision |
 | `nit` | Small, meaningful improvement; never cosmetic taste |
+
+A wrong result that is permanent, or that the user is not told about, is at least `major`, even when it is rare.
 
 **Recommendation:** one of three.
 
@@ -310,7 +323,7 @@ A critical security finding (SQL injection, auth bypass, an exposed credential) 
 | To change | Edit |
 | --- | --- |
 | Comment tone and length | `references/voice.md` |
-| The review workflow, severity rules, checklists | `SKILL.md` |
+| The review workflow, checks per type, severity rules, checklists | `SKILL.md` |
 
 The skill already follows your repo's written rules, so often the better fix is adding a line to your `CLAUDE.md` or `CONTRIBUTING.md`.
 
@@ -353,9 +366,11 @@ Add `pr-reviews/` to `.gitignore`.
 .claude-plugin/marketplace.json        marketplace entry
 plugins/pr-reviewer/
   .claude-plugin/plugin.json           plugin manifest
+  agents/pr-reviewer.md                runs the skill as its own agent, with few tools
   skills/pr-reviewer/
     SKILL.md                           the review workflow
     references/voice.md                comment style guide
+    references/re-review.md            steps for a PR reviewed before
     scripts/anchors.sh                 prints added or removed lines as path:LINE:content
     scripts/check-review.sh            validates anchors, numbering, severity order
     scripts/post-review.sh             posts the file as one GitHub review

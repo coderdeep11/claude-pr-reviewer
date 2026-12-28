@@ -1,6 +1,6 @@
 ---
 name: pr-reviewer
-description: Use when reviewing a pull request, merge request, PR branch, branch diff, commit range, or changes against a base branch for actionable code review comments, or when posting those comments to the PR
+description: Use when reviewing a pull request, merge request, PR branch, branch diff, commit range, or changes against a base branch for actionable code review comments, when re-reviewing one after fixes or new commits, or when posting those comments to the PR
 effort: xhigh
 ---
 
@@ -90,7 +90,32 @@ Read the sources in this order: the PR description, the ticket, the commit messa
 - If no key is found, or the tool fails or is not connected, say so under **Ticket** and scope from the PR alone.
 - With no description and no ticket, write **What this PR does** from the commits and the code you read, and mark it inferred.
 
-## 2. Size and scope check
+## 1c. Look for an earlier review
+
+In local mode, look for this branch's comments file; its **Reviewed** line names the head it read. In post mode, look for your earlier review on the PR:
+
+```bash
+gh api "repos/<owner>/<repo>/pulls/<pr>/reviews" --jq '.[] | "\(.user.login) \(.commit_id) \(.submitted_at)"'
+```
+
+With none, this is a first review: go to step 2. With one, **load `references/re-review.md` now** and follow it: the review covers only what changed since.
+
+## 2. Class the change
+
+Settle type, scope and size before you read code.
+
+**Type.** Take it from the ticket, the title and the changed files. Each type adds its checks to step 5. A PR of two types gets both sets.
+
+| Type | Also check |
+| --- | --- |
+| feature | The purpose, traced end to end (**Half-done work**, step 5). |
+| bug fix | The change removes the cause, not only the symptom. A test fails on the base code and passes on the head: read its assertion against the base code to tell. The same faulty pattern elsewhere: grep for it. |
+| upgrade of a package, runtime or service | The manifest and lock-file diff, in full: here they are the change. Every version that moved, and why. The release notes between the two versions: grep the repo for each thing they break or remove. Every other place that declares the version (CI, Docker, version files, docs). |
+| refactor or revert | Behavior stays the same; step 4d is the main check. For a revert, later code that relies on what it takes out. |
+| docs or user-facing text | Each thing it says the product does, found in the code that will be live when the text is: screen, label, limit, permission. Users reading about something that is not built is at least `major`. |
+| CI, config or infrastructure | What triggers it. What starts or stops running. What happens when it fails. Secrets and token permissions. Every environment that reads it. |
+| text a model reads (prompt, tool description, skill) | Every tool, parameter and value it names exists. It does not contradict other text the same model reads. The code handles each output it asks for. |
+| tests only | Each changed assertion fails when the behavior breaks. No case was lost. Nothing is left behind for the next test. |
 
 **Scope.** Compare what the ticket and the PR say the change does (ticket, title, body, commits) against the changed-file list.
 
@@ -110,7 +135,7 @@ Read the sources in this order: the PR description, the ticket, the commit messa
 
 A partial read is never presented as a complete review.
 
-**Generated and vendored files** do not need a full read: lock files, `db/structure.sql`, `db/schema.rb`, snapshots, build output, `vendor/`, minified bundles, generated clients, VCR cassettes. Scan them for surprises instead, and comment only on what the scan finds:
+**Generated and vendored files** do not need a full read: lock files (except in an upgrade), `db/structure.sql`, `db/schema.rb`, snapshots, build output, `vendor/`, minified bundles, generated clients, VCR cassettes. Scan them for surprises instead, and comment only on what the scan finds:
 
 - a lock file bumping something unrelated to the PR, or a major version jump
 - a schema dump with no matching migration, or a migration with no matching dump
@@ -256,6 +281,8 @@ Spot-check two citations from each verifier before acting on it. A finding resti
 - **question:** missing context that could be hiding a real issue, or a product decision the code makes that nobody has confirmed.
 - **nit:** small, meaningful improvement (not cosmetic taste).
 
+A wrong result that is permanent, or that the user is not told about, is at least `major`, even when its trigger is uncommon.
+
 **A critical security finding is a blocker and an interrupt.** Treat a CRITICAL finding (SQL injection, auth bypass, exposed credential) as stop-and-report, never something to carry on past quietly. In practice: give that one finding its own verifier first, because a false alarm here is expensive, then surface it in chat immediately and at the top of the summary, and write it as `blocker` number 1 in the file. Never let it wait in a file the author might not open until tomorrow. For a live credential in the diff, say so in chat before finishing the rest of the review: rotation is time-sensitive and is not something the author fixes by editing the branch.
 
 The recommendation is one of three, and step 9 posts the review to match it:
@@ -290,6 +317,7 @@ Mechanical, and cheap. Fix anything that fails before you report done:
 - [ ] Removed-behavior and caller audits ran (step 4d).
 - [ ] Every `blocker` and `major` has a verdict from the verifier, every `minor` was checked by the verifier or by you, and the verdict table was applied.
 - [ ] No subagent ran outside step 4c, the verifier, or a critical security finding.
+- [ ] The checks for the PR's type ran (step 2).
 - [ ] Security pass run if the diff touched anything on its trigger list, and the trust-boundary path was opened if the change moved one.
 - [ ] No placeholders, no `[fill in]`, no tool output, no diff dumps.
 - [ ] Coverage line lists read-in-full vs skimmed vs not-opened, with the reason for anything skipped.
@@ -298,8 +326,6 @@ Mechanical, and cheap. Fix anything that fails before you report done:
 - [ ] **Ticket** lists every ticket requirement, each covered, missing, or contradicted, or says why no ticket was read. Each covered line names its test and result, or says `no test`.
 - [ ] **Tests run** names each command and its result, or why it could not run.
 - [ ] If a companion PR is named, **Companion PR** states what the contract check found.
-
-**Re-review of a branch:** read the earlier comments first: the existing comments file in local mode, or your earlier review on the PR (step 1) in post mode. Add one line under the recommendation saying which earlier comments are now resolved and which are still open. Comments already posted to the PR are existing review comments (step 1); do not write them again.
 
 In local mode, if `pr-reviews/` is not gitignored (`git check-ignore -v pr-reviews/`), mention that once in the summary so the file does not get committed by accident.
 
@@ -311,6 +337,10 @@ In local mode, if `pr-reviews/` is not gitignored (`git check-ignore -v pr-revie
 # PR Review: <branch or PR title>
 
 **What this PR does:** <one or two sentences; "(inferred)" when step 1b inferred it.>
+
+**Reviewed:** <base sha>...<head sha><; new commits since <earlier head sha>, in a re-review>
+
+**Type:** <type or types from step 2>.
 
 **Recommendation: <request changes | fix or answer the comments | can be approved>.** <one line: the fix that is needed; or "Then it can be approved."; or "No comments.">
 

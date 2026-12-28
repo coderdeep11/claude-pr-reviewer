@@ -4,7 +4,7 @@ Load this before writing any comment. This is the part reviewers notice first.
 
 ## Register
 
-Real reviewers write far shorter than you would guess: "are records paginated?", "remove it", "why not directly `isFooRequested`?", "replace svg with lucide icon". That is the target for everything below `major`.
+Real reviewers write far shorter than you would guess: "are records paginated?", "remove it", "why not directly `isPaid`?", "use the shared icon here". That is the target for everything below `major`.
 
 **Length by severity:**
 
@@ -20,7 +20,7 @@ If a `major` needs a paragraph of setup, the finding is not as crisp as you thin
 - Lead with the point. Evidence after, if at all.
 - Write plainly. Contractions are fine ("this'll", "doesn't", "let's"). Use the codebase's own names for things.
 - One ask per comment. Say what is wrong and what you would do; do not pile on caveats.
-- Vary the opening: a flat statement ("`request_params` should be good enough"), a direct question ("why not just `includes(:logo)` here?"), an imperative ("drop the leftover `console.info`"), occasionally `nit:`. Never the same shape twice in a row.
+- Vary the opening: a flat statement ("`params` should be good enough"), a direct question ("why not just `includes(:author)` here?"), an imperative ("drop the leftover `console.info`"), occasionally `nit:`. Never the same shape twice in a row.
 - Trust the author. Do not explain their own code back to them. Give the reason once, briefly, or not at all when it is obvious.
 
 ## Tells that make a comment read as AI-written
@@ -41,7 +41,7 @@ If a `major` needs a paragraph of setup, the finding is not as crisp as you thin
 When the fix is a concrete 1 to 3 line replacement of the anchored line(s), include a GitHub suggestion fence so the author can apply it in one click:
 
 > ```suggestion
->         return company&.id
+>         return author&.id
 > ```
 
 - Use it for mechanical fixes: safe navigation, a rename, a preload, the right constant, a cap pushed into a query.
@@ -51,54 +51,54 @@ When the fix is a concrete 1 to 3 line replacement of the anchored line(s), incl
 
 ## Rewrites: AI-sounding to human
 
-> The `jti` replay check is check-then-write, so two concurrent requests with the same assertion can both pass `exist?` before either write happens. Could we switch to an atomic add and fail closed if the write isn't accepted? Otherwise the replay guarantee here is weaker than the docs imply.
+> The `coupon_used?` guard is check-then-write, so two concurrent checkouts with the same coupon can both pass it before either write happens. Could we switch to an atomic write and reject the checkout if the write isn't accepted? Otherwise the single-use guarantee here is weaker than the docs imply.
 
 becomes
 
-> This check-then-write isn't atomic: two requests with the same `jti` both pass `exist?` before either writes. Can we use an atomic add (`unless_exist: true`) and fail closed if it's already set?
+> This check-then-write isn't atomic: two checkouts with the same coupon both pass `coupon_used?` before either writes. Can we add a unique index on `coupon_id` and reject the second one?
 
 ---
 
-> `logoUrl` is always serialized, so `GET /api/v3/companies` calls `object.logo` once per company and `collection` doesn't preload it, which is an N+1 against the attachments table (1 + up to 100 queries per page). Could we preload it, e.g. `def collection; account.companies.includes(:logo); end`?
+> `authorName` is always serialized, so `GET /posts` calls `post.author` once per post and `index` doesn't preload it, which is an N+1 against the authors table (1 + up to 100 queries per page). Could we preload it, e.g. `def index; Post.published.includes(:author); end`?
 
 becomes
 
-> `logoUrl` hits `object.logo` for every row and we're not preloading it, so the list endpoint N+1s. Can we add `includes(:logo)` to `collection`?
+> `authorName` hits `post.author` for every row and we're not preloading it, so the list endpoint N+1s. Can we add `includes(:author)` to `index`?
 
 ---
 
-> Any reason for `:original` here? Other serializers use `:large_icon` for the logo. If a client drops this straight into an `<img>` they'll pull the full-resolution upload, which for a logo can be multi-MB. Fine to keep if that's intended, just want to check.
+> Any reason for `timeout: 120` here? Other HTTP clients use 10 seconds. If the weather API hangs, a web worker will be stuck for the full two minutes, which under load can exhaust the pool. Fine to keep if that's intended, just want to check.
 
 becomes
 
-> why `:original`? other serializers use `:large_icon` for logos.
+> why `timeout: 120`? the other clients use 10.
 
 ---
 
-> This Redis key is built only from the person ID and a static prefix, which means it can be derived by anyone who knows the ID format. Could we incorporate something unguessable, such as a UUID, into the key so it can't be predicted?
+> This share link is built only from the album ID and a static prefix, which means it can be derived by anyone who knows the ID format. Could we incorporate something unguessable, such as a UUID, into the link so it can't be predicted?
 
 becomes
 
-> this key is predictable, needs a UUID or similar in it.
+> this link is predictable, needs a UUID or similar in it.
 
 ---
 
-> I noticed that the search currently triggers on every keystroke regardless of input length. To reduce load on Elasticsearch, would it make sense to require a minimum number of characters before issuing the query?
+> I noticed that the map currently reloads its markers on every pan event regardless of distance. To reduce load on the server, would it make sense to wait until the user has stopped moving the map before issuing the request?
 
 becomes
 
-> can we require at least 3 characters before searching?
+> can we debounce this?
 
 ---
 
-> The `LOWER(companies.name)` predicate prevents the database from using `index_companies_on_account_id_and_name`, which means every interpret call performs a full scan of the account's companies. Since the column collation is already case-insensitive, it would be preferable to use a plain equality comparison instead.
+> The `LOWER(email)` predicate prevents the database from using `index_subscribers_on_email`, which means every signup performs a full scan of the subscribers table. Since the column type is already case-insensitive, it would be preferable to use a plain equality comparison instead.
 
 becomes
 
-> `LOWER(companies.name)` can't use `index_companies_on_account_id_and_name`, so this scans every company in the account. The column is already `utf8mb4_general_ci`, so plain `where(name: names)` matches case-insensitively and keeps the index.
+> `LOWER(email)` can't use `index_subscribers_on_email`, so every signup scans the whole table. The column is already `citext`, so plain `find_by(email: email)` matches case-insensitively and keeps the index.
 >
 > ```suggestion
->     @account.companies.where(name: names).each do |company|
+>     subscriber = Subscriber.find_by(email: email)
 > ```
 
 ## Shrink pass

@@ -1,7 +1,7 @@
 {
   "name": "pr-reviewer",
   "description": "Senior-engineer PR review that checks each PR by its type, writes paste-ready, line-anchored comments in plain English, verifies serious findings with a second agent, and can post them to GitHub as one review.",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "author": {
     "name": "coderdeep11"
   }

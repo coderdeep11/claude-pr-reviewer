@@ -2,14 +2,16 @@
 
 **A Claude Code plugin that reviews pull requests. You get a few short comments, each on the exact line it is about, and a second agent double-checks the serious ones.**
 
-Install it in Claude Code:
+Install it from your terminal:
 
-```
-/plugin marketplace add coderdeep11/claude-pr-reviewer
-/plugin install pr-reviewer@claude-pr-reviewer
+```bash
+claude plugin marketplace add coderdeep11/claude-pr-reviewer
+claude plugin install pr-reviewer@claude-pr-reviewer
 ```
 
-Then ask: `review PR #482`
+Then open Claude Code in your repo and ask: `review PR #482`
+
+You need `git`, `jq` and the [GitHub CLI](https://cli.github.com) (`gh`), logged in.
 
 ### What a comment looks like
 
@@ -65,11 +67,13 @@ If your request says "post", as in the last example, it posts without asking. Th
 ## How it works
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 260}}}%%
 flowchart TD
-    A["Read the PR, its ticket<br>and the changed code"] --> B["Run the PR's own tests"]
+    A["Read the PR, ticket and code"] --> B["Run the PR's tests"]
     B --> C["Second agent tries to<br>disprove serious findings"]
-    C --> D["Write short comments<br>and check every line number"]
-    D --> E["Ask you, then post<br>one GitHub review"]
+    C --> D["Write short comments"]
+    D --> E["Ask you"]
+    E --> F["Post"]
 ```
 
 | Severity | Meaning |
@@ -253,24 +257,33 @@ A few rules sit behind them:
 
 ## Set it up your way
 
-You need [Claude Code](https://claude.com/claude-code), `git`, `jq` and the [GitHub CLI](https://cli.github.com) (`gh`), logged in. To check the login, run `gh auth status`.
-
 <details>
 <summary><b>Requirements in detail</b></summary>
 
 <br>
 
+- **[Claude Code](https://claude.com/claude-code)** runs the review.
 - **`git`, `bash` and `awk`** read the diff and check line numbers.
-- **`gh`, logged in,** reads the PR, its CI status and its comments, and posts the review. Without it, you can still review a branch or a commit range.
+- **`gh`, logged in,** reads the PR, its CI status and its comments, and posts the review. To check the login, run `gh auth status`. Without `gh`, you can still review a branch or a commit range.
 - **`jq`** is needed only to post.
 - **The Atlassian MCP server is optional.** It lets the review check the PR against its Jira ticket. Without it, the review uses the PR alone and says so.
 
 </details>
 
 <details>
-<summary><b>Update or remove the plugin</b></summary>
+<summary><b>Install inside Claude Code, update or remove</b></summary>
 
 <br>
+
+- **Install inside Claude Code:** run these one at a time.
+
+  ```
+  /plugin marketplace add coderdeep11/claude-pr-reviewer
+  ```
+
+  ```
+  /plugin install pr-reviewer@claude-pr-reviewer
+  ```
 
 - **Check it is installed:** run `/plugin` and press Tab to reach the Installed tab.
 - **Update:** open the plugin on the Installed tab and choose "Update now", or run this in a shell:

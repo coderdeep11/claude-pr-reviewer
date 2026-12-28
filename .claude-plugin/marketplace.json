@@ -8,7 +8,7 @@
     {
       "name": "pr-reviewer",
       "source": "./plugins/pr-reviewer",
-      "description": "Senior-engineer PR review that writes paste-ready, line-anchored comments in plain English, verifies blockers with a second agent, and can post them to GitHub as one review.",
+      "description": "Senior-engineer PR review that checks each PR by its type, writes paste-ready, line-anchored comments in plain English, verifies serious findings with a second agent, and can post them to GitHub as one review.",
       "category": "development"
     }
   ]

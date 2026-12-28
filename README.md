@@ -321,9 +321,10 @@ A few rules sit behind them:
    }
    ```
 
-2. Each person runs this once in their clone, because the setting does not download the plugin:
+2. Each person runs these once in their clone, because the setting does not download the plugin:
 
    ```bash
+   claude plugin marketplace add coderdeep11/claude-pr-reviewer
    claude plugin install pr-reviewer@claude-pr-reviewer --scope project
    ```
 
